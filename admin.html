@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Estación La Curva | Pedidos</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f8f6ef;
+      --card:#ffffff;
+      --primary:#2f855a;
+      --primary-dark:#276749;
+      --border:#e5e7eb;
+      --muted:#6b7280;
+      --text:#1f2937;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:system-ui,Segoe UI,Roboto,Arial;
+      background:var(--bg);
+      color:var(--text);
+    }
+    header{
+      position:sticky;top:0;
+      background:#fefcf6cc;
+      backdrop-filter:saturate(1.2) blur(4px);
+      border-bottom:1px solid var(--border);
+      padding:14px 16px;
+      z-index:10;
+    }
+    h1{margin:0;font-size:22px;color:var(--primary-dark)}
+    .wrap{max-width:1100px;margin:0 auto;padding:16px}
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    button{
+      cursor:pointer;border:0;border-radius:10px;
+      padding:9px 12px;font-weight:600;
+    }
+    .btn{background:var(--primary);color:#fff}
+    .btn:hover{background:var(--primary-dark)}
+    .btn-outline{background:#fff;border:1px solid var(--border);color:var(--primary-dark)}
+    table{
+      width:100%;border-collapse:collapse;margin-top:20px;
+      background:var(--card);border-radius:10px;overflow:hidden;
+      border:1px solid var(--border);
+    }
+    th,td{padding:10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+    th{background:#f2efe4;color:var(--primary-dark)}
+    .pill{
+      display:inline-block;margin:2px 6px 2px 0;
+      padding:4px 8px;border:1px solid var(--border);
+      border-radius:999px;background:#fff;
+      font-size:13px;
+    }
+    .badge{
+      padding:4px 8px;border-radius:999px;font-size:12px;
+      border:1px solid var(--border);
+    }
+    .ok{background:#e6ffed;border-color:#bbf7d0;color:#065f46}
+    .pend{background:#fff7ed;border-color:#fed7aa;color:#92400e}
+    .muted{color:var(--muted)}
+    .tot{font-weight:700;color:var(--primary-dark)}
+    footer{text-align:center;padding:20px;color:var(--muted)}
+    .right{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+    @media print {
+      header, .toolbar, button, footer { display:none }
+      table { border:0 }
+      body { background:white }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>📋 Pedidos — Estación La Curva</h1>
+      <div class="toolbar">
+        <button class="btn-outline" id="btnRecargar">Recargar</button>
+        <button class="btn-outline" id="btnExportar">Exportar JSON</button>
+        <button class="btn" id="btnBorrarTodo">Borrar todos</button>
+        <span class="muted">Origen: navegador local (<code>localStorage</code>)</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="contenedor"></div>
+  </main>
+
+  <footer>© Estación La Curva — Panel de pedidos</footer>
+
+  <script>
+    const KEY = 'pedidos_restaurante';
+
+    function cargarPedidos(){ return JSON.parse(localStorage.getItem(KEY) || '[]'); }
+    function guardarPedidos(lista){ localStorage.setItem(KEY, JSON.stringify(lista)); }
+
+    function soles(n){ return 'S/ ' + n.toFixed(2); }
+    function fechaBonita(iso){
+      const d = new Date(iso);
+      return d.toLocaleString('es-PE', { dateStyle:'medium', timeStyle:'short' });
+    }
+
+    function imprimirPedido(p){
+      const win = window.open('', '_blank');
+      win.document.write(`
+        <html><head><title>Pedido ${p.id}</title></head><body style="font-family:Arial">
+        <h2>Estación La Curva</h2>
+        <h3>Pedido ${p.id}</h3>
+        <p><b>Cliente:</b> ${p.cliente.nombre}</p>
+        <p><b>Mesa:</b> ${p.cliente.mesa || '-'}</p>
+        <p><b>Teléfono:</b> ${p.cliente.telefono || '-'}</p>
+        <hr>
+        <ul>
+          ${p.items.map(it => `<li>${it.nombre} × ${it.cantidad} — ${soles(it.subtotal)}</li>`).join('')}
+        </ul>
+        <h3>Total: ${soles(p.total)}</h3>
+        <p><small>${fechaBonita(p.fechaISO)}</small></p>
+        </body></html>
+      `);
+      win.document.close();
+      win.print();
+    }
+
+    function render(){
+      const cont = document.getElementById('contenedor');
+      const pedidos = cargarPedidos().sort((a,b)=>b.fechaISO.localeCompare(a.fechaISO));
+      if(pedidos.length===0){
+        cont.innerHTML = '<div class="muted" style="padding:24px;text-align:center">Sin pedidos aún.</div>';
+        return;
+      }
+
+      let html = `<table>
+        <thead>
+          <tr>
+            <th>Pedido</th>
+            <th>Cliente</th>
+            <th>Platos / Bebidas</th>
+            <th>Total</th>
+            <th>Estado</th>
+            <th class="right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+      for(const p of pedidos){
+        const items = p.items.map(it =>
+          `<span class="pill">${it.nombre} × ${it.cantidad} — ${soles(it.subtotal)}</span>`
+        ).join('');
+
+        const estadoClass = p.estado === 'completado' ? 'ok' : 'pend';
+        html += `
+          <tr data-id="${p.id}">
+            <td>
+              <strong>${p.id}</strong><br>
+              <span class="muted">${fechaBonita(p.fechaISO)}</span>
+            </td>
+            <td>
+              <strong>${p.cliente?.nombre || '-'}</strong><br>
+              <span class="muted">Mesa: ${p.cliente?.mesa || '-'}</span><br>
+              <span class="muted">Tel: ${p.cliente?.telefono || '-'}</span>
+            </td>
+            <td>${items}</td>
+            <td class="tot">${soles(p.total)}</td>
+            <td><span class="badge ${estadoClass}">${p.estado}</span></td>
+            <td class="right">
+              <button class="btn-outline" data-print="${p.id}">🖨️ Imprimir</button>
+              <button class="btn-outline" data-done="${p.id}">Completado</button>
+              <button class="btn-outline" data-pend="${p.id}">Pendiente</button>
+              <button class="btn" data-del="${p.id}">Eliminar</button>
+            </td>
+          </tr>
+        `;
+      }
+
+      html += '</tbody></table>';
+      cont.innerHTML = html;
+
+      cont.onclick = e=>{
+        const id = e.target.getAttribute('data-print');
+        const idDone = e.target.getAttribute('data-done');
+        const idPend = e.target.getAttribute('data-pend');
+        const idDel  = e.target.getAttribute('data-del');
+        if(!(id||idDone||idPend||idDel)) return;
+        let lista = cargarPedidos();
+        if(id){ const pedido = lista.find(x=>x.id===id); imprimirPedido(pedido); }
+        if(idDone){ lista = lista.map(x=>x.id===idDone?{...x,estado:'completado'}:x); }
+        if(idPend){ lista = lista.map(x=>x.id===idPend?{...x,estado:'pendiente'}:x); }
+        if(idDel){
+          if(!confirm('¿Eliminar este pedido?')) return;
+          lista = lista.filter(x=>x.id!==idDel);
+        }
+        guardarPedidos(lista);
+        render();
+      };
+    }
+
+    document.getElementById('btnRecargar').onclick = render;
+
+    document.getElementById('btnBorrarTodo').onclick = ()=>{
+      if(confirm('¿Borrar TODOS los pedidos?')){
+        localStorage.removeItem(KEY);
+        render();
+      }
+    };
+
+    document.getElementById('btnExportar').onclick = ()=>{
+      const data = localStorage.getItem(KEY) || '[]';
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pedidos_estacion_la_curva.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    render();
+  </script>
+</body>
+</html>
